@@ -1,0 +1,40 @@
+pipeline{
+    agent any
+
+    tools{
+        nodejs "NodePortfolio"
+    }
+
+    stages{
+        stage('Fetch Code'){
+            steps{
+                git branch: 'main', url: 'https://github.com/Rayyan-Arif/Mealy-Zone.git'
+            }
+        }
+
+        stage('Go To Source Code'){
+            steps{
+                sh 'mv mealy-zone/* .'
+            }
+        }
+
+        stage('Installing Dependencies'){
+            steps{
+                sh 'npm install'
+            }
+        }
+
+        stage('Building Code'){
+            steps{
+                sh 'npm run build'
+            }
+
+            post{
+                success{
+                    echo 'Archiving artifact....'
+                    archiveArtifacts artifacts: 'dist/*'
+                }
+            }
+        }
+    }
+}

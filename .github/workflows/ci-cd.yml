@@ -1,0 +1,15 @@
+name: practice-ci
+
+on:
+  push:
+    branches: ["main"]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run a command
+        run: echo Hello, the great devops engineer!

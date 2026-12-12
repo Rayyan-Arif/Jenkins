@@ -1,0 +1,125 @@
+pipeline{
+    agent any
+
+    tools {
+        maven "Maven3.9.9"
+        jdk "JDK21"
+    }
+
+    environment {
+        registryCredential = 'ecr:us-east-1:awscreds'
+        appRegistry = "361468264924.dkr.ecr.us-east-1.amazonaws.com/vprofileappimg"
+        vprofileRegistry = "https://361468264924.dkr.ecr.us-east-1.amazonaws.com"
+        cluster = "vprofile"
+        service = "vproappservice"
+    }
+
+    stages{
+        stage('Fetch Code'){
+            steps{
+                git branch: 'docker', url: 'https://github.com/hkhcoder/vprofile-project.git'
+            }
+        }
+
+        stage('Build Code'){
+            steps{
+                sh 'mvn install -DskipTests'
+            }
+
+            post{
+                success{
+                    echo "Archiving artifact"
+                    archiveArtifacts artifacts: '**/*.war'
+                }
+            }
+        }
+
+        stage('Test Code'){
+            steps{
+                sh 'mvn test'
+            }
+        }
+
+        stage('Checkstyle Analysis'){
+            steps{
+                sh 'mvn checkstyle:checkstyle'
+            }
+        }
+
+        stage('SonarQube analysis') {
+            steps{
+                script{
+                    def scannerHome = tool 'sonar8.0';
+                    
+                    withSonarQubeEnv('sonarserver') {
+                        sh """
+                            ${scannerHome}/bin/sonar-scanner \
+                            -Dsonar.projectKey=vprofile \
+                            -Dsonar.projectName=vprofile \
+                            -Dsonar.sources=src/ \
+                            -Dsonar.java.binaries=target/classes \
+                            -Dsonar.coverage.jacoco.xmlReportPaths=target/site/jacoco/jacoco.xml
+                        """
+                    }
+                }
+            }
+        }
+
+        stage('Publish to Nexus') {
+            steps {
+                script {
+                    nexusArtifactUploader(
+                        nexusVersion: 'nexus3',
+                        protocol: 'http',
+                        nexusUrl: 'localhost:8081',
+                        groupId: 'QA',
+                        version: "1.0.${env.BUILD_ID}",
+                        repository: 'vprofile-repo',
+                        credentialsId: 'nexuslogin',
+                        artifacts: [
+                            [
+                                artifactId: 'vproapp',
+                                classifier: '',
+                                file: 'target/vprofile-v2.war',
+                                type: 'war'
+                            ]
+                        ]
+                    )
+                }
+            }
+        }
+
+        stage('Build App Image') {
+            steps {
+                script {
+                    dockerImage = docker.build( appRegistry + ":$BUILD_NUMBER", "./Docker-files/app/multistage/")
+                }
+            }
+        }
+
+        stage('Upload App Image') {
+            steps{
+                script {
+                    docker.withRegistry( vprofileRegistry, registryCredential ) {
+                        dockerImage.push("$BUILD_NUMBER")
+                        dockerImage.push('latest')
+                    }
+                }
+            }
+        }
+
+        stage('Remove Image From Jenkins'){
+            steps{
+                sh 'docker rmi -f $(docker images -a -q)'
+            }
+        }
+
+        stage('Deploy to ecs') {
+            steps {
+                withAWS(credentials: 'awscreds', region: 'us-east-1') {
+                    sh 'aws ecs update-service --cluster ${cluster} --service ${service} --force-new-deployment'
+                }
+            }
+        }
+    }
+}

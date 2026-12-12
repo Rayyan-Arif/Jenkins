@@ -1,0 +1,133 @@
+pipeline{
+    agent any
+
+    tools {
+        nodejs "NodePortfolio"
+    }
+
+    stages{
+        stage('Fetch Code'){
+            steps{
+                git branch: 'main', url: 'https://github.com/Rayyan-Arif/Mealy-Zone.git'
+            }
+        }
+
+        stage('Go To Source Code'){
+            steps{
+                sh 'ls'
+            }
+        }
+
+        stage('Installing Dependencies'){
+            steps{
+                sh 'npm install'
+            }
+        }
+
+        stage('Building Code'){
+            steps{
+                sh 'npm run build'
+            }
+
+            post{
+                success{
+                    echo 'Archiving artifact....'
+                    archiveArtifacts artifacts: 'dist/*'
+                }
+            }
+        }
+
+        stage('SonarQube analysis') {
+            steps{
+                script{
+                    def scannerHome = tool 'sonar8.0';
+                    
+                    withSonarQubeEnv('sonarserver') {
+                        sh """
+                            ${scannerHome}/bin/sonar-scanner \
+                            -Dsonar.projectKey=mealy-zone \
+                            -Dsonar.projectName=mealy-zone \
+                            -Dsonar.sources=mealy-zone/ \
+                            -Dsonar.exclusions=**/node_modules/**,**/dist/**,**/build/** \
+                        """
+                    }
+                }
+            }
+        }
+
+        stage('Package Artifact') {
+            steps {
+                sh 'zip -r mealyzone-${BUILD_ID}.zip dist/'
+            }
+        }
+
+        // stage('Quality Gate') {
+        //     steps {
+        //         timeout(time: 10, unit: 'MINUTES') {
+        //             // Aborts pipeline automatically if status is not 'OK'
+        //             waitForQualityGate abortPipeline: true
+        //         }
+        //     }
+        // }
+
+        stage('Publish to Nexus') {
+            steps {
+                script {
+                    nexusArtifactUploader(
+                        nexusVersion: 'nexus3',
+                        protocol: 'http',
+                        nexusUrl: 'localhost:8081',
+                        groupId: 'QA',
+                        version: "1.0.${env.BUILD_ID}",
+                        repository: 'vprofile-repo',
+                        credentialsId: 'nexuslogin',
+                        artifacts: [
+                            [
+                                artifactId: 'mealyzone',
+                                classifier: '',
+                                file: 'mealyzone-${BUILD_ID}.zip',
+                                type: 'zip'
+                            ]
+                        ]
+                    )
+                }
+            }
+        }
+    }
+
+    // post {
+    //     success {
+    //         slackSend(
+    //             channel: '#devopscicd',
+    //             color: 'good',
+    //             message: "SUCCESS: ${env.JOB_NAME} #${env.BUILD_NUMBER} (${env.BUILD_URL})"
+    //         )
+    //     }
+    //     failure {
+    //         slackSend(
+    //             channel: '#devopscicd',
+    //             color: 'danger',
+    //             message: "FAILED: ${env.JOB_NAME} #${env.BUILD_NUMBER} (${env.BUILD_URL})"
+    //         )
+    //     }
+    // }
+
+    post {
+        always {
+            withCredentials([
+                string(
+                    credentialsId: 'discordtoken',
+                    variable: 'DISCORD_WEBHOOK'
+                )
+            ]) {
+                discordSend(
+                    description: "Build #${env.BUILD_NUMBER} finished with status: ${currentBuild.currentResult}",
+                    title: env.JOB_NAME,
+                    link: env.BUILD_URL,
+                    result: currentBuild.currentResult,
+                    webhookURL: env.DISCORD_WEBHOOK
+                )
+            }
+        }
+    }
+}

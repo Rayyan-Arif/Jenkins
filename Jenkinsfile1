@@ -1,0 +1,35 @@
+pipeline{
+    agent any
+
+    tools {
+        maven "Maven3.9.9"
+        jdk "JDK21"
+    }
+
+    stages{
+        stage('Fetch Code'){
+            steps{
+                git branch: 'atom', url: 'https://github.com/hkhcoder/vprofile-project.git'
+            }
+        }
+
+        stage('Test Code'){
+            steps{
+                sh 'mvn test'
+            }
+        }
+
+        stage('Build Code'){
+            steps{
+                sh 'mvn install -DSkipTests'
+            }
+
+            post{
+                success{
+                    echo "Archiving artifact"
+                    archiveArtifacts artifacts: '**/*.war'
+                }
+            }
+        }
+    }
+}
