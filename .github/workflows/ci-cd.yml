@@ -1,15 +1,21 @@
-name: practice-ci
+name: practice
 
 on:
-  push:
-    branches: ["main"]
+  # push:
+  #   branches:
+  #     - main
+
+  pull_request:
+    branches:
+      - main
 
 jobs:
-  build:
+  fetch:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v4
-
-      - name: Run a command
-        run: echo Hello, the great devops engineer!
+      uses: actions/checkout@v4
+      with:
+        fetch-depth: 0
+      
+      run: echo "hello"
