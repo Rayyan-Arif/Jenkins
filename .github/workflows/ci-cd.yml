@@ -1,9 +1,9 @@
 name: practice
 
 on:
-  # push:
-  #   branches:
-  #     - main
+  push:
+    branches:
+      - main
 
   pull_request:
     branches:
@@ -18,4 +18,8 @@ jobs:
         with:
           fetch-depth: 0
       
+  run-command:
+    runs-on: ubuntu-latest
+
+    steps:
       - run: echo "hello"
